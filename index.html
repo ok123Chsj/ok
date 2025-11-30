@@ -1,0 +1,1253 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>火柴人：萬象法則 (v11.5 固定版)</title>
+    <style>
+        body { margin: 0; overflow: hidden; background-color: #1a1a1a; color: white; font-family: 'Segoe UI', sans-serif; touch-action: none; user-select: none; -webkit-user-select: none; }
+        #game-container { position: relative; width: 100vw; height: 100vh; overflow: hidden; } /* Overflow hidden for shake */
+        canvas { display: block; width: 100%; height: 100%; }
+
+        /* UI Layers */
+        .ui-layer { position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; display: flex; flex-direction: column; }
+
+        /* Selection Screen */
+        #char-select-screen { background: rgba(0, 0, 0, 0.95); z-index: 100; pointer-events: auto; display: flex; flex-direction: row; width: 100%; height: 100%; }
+        .select-left { width: 50%; display: flex; flex-direction: column; align-items: center; height: 100%; overflow-y: auto; padding-top: 20px; border-right: 1px solid #444; }
+        .select-right { width: 50%; height: 100%; padding: 20px; display: flex; flex-direction: column; justify-content: center; background: #222; box-sizing: border-box; }
+
+        .char-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 15px; margin-bottom: 20px; padding: 10px; }
+        .char-card { width: 80px; height: 100px; border: 2px solid #555; border-radius: 8px; background: #333; display: flex; flex-direction: column; align-items: center; justify-content: center; cursor: pointer; transition: transform 0.1s; position: relative; }
+        .char-card.selected { border-color: #ffd700; box-shadow: 0 0 15px #ffd700; transform: scale(1.05); }
+        .new-tag { font-size: 8px; background: #ff00ff; padding: 2px; border-radius: 2px; position:absolute; top:-5px; right:-5px; }
+        .char-icon { font-size: 30px; margin-bottom: 5px; }
+        .char-name { font-size: 10px; text-align: center; color: #ddd; }
+
+        /* Info Panel */
+        #info-panel { text-align: left; display: none; height: 100%; overflow-y: auto; padding-right: 5px; }
+        #info-name { font-size: 24px; font-weight: bold; color: #ffd700; margin-bottom: 5px; }
+        #info-role { font-size: 12px; color: #aaa; margin-bottom: 10px; font-weight: bold; letter-spacing: 1px; }
+        #info-desc { font-style: normal; color: #ddd; margin-bottom: 15px; font-size: 13px; line-height: 1.5; border-left: 3px solid #ffd700; padding-left: 10px; background: rgba(255,255,255,0.05); padding: 10px; border-radius: 0 5px 5px 0; }
+        
+        .skill-section-title { font-size: 16px; color: #fff; border-bottom: 1px solid #555; margin-bottom: 10px; padding-bottom: 5px; margin-top: 10px;}
+        .skill-info { margin-bottom: 10px; background: rgba(0,0,0,0.3); padding: 10px; border-radius: 8px; border: 1px solid #444; }
+        .skill-name { color: #00aaff; font-weight: bold; font-size: 15px; margin-bottom: 3px; display: flex; justify-content: space-between;}
+        .skill-detail { color: #ccc; font-size: 12px; line-height: 1.4; }
+        
+        .btn-group { margin-top: 15px; display: flex; gap: 10px; flex-wrap: wrap; padding-bottom: 20px; }
+        .confirm-btn { flex: 1; background: linear-gradient(135deg, #ff9900 0%, #ff5500 100%); border: none; color: white; padding: 12px; border-radius: 8px; font-size: 18px; font-weight: bold; cursor: pointer; }
+        .confirm-btn:disabled { background: #555; cursor: not-allowed; opacity: 0.5; }
+        .secondary-btn { background: #444; border: 1px solid #666; color: #ddd; padding: 8px 15px; border-radius: 8px; cursor: pointer; font-size: 12px; flex: 0.4; }
+
+        .mode-btn { background: #444; border: 1px solid #fff; color: white; padding: 5px 10px; margin-bottom: 20px; cursor: pointer; border-radius: 5px; width: 90%; }
+
+        /* HUD */
+        .hud { display: flex; justify-content: space-between; padding: 10px 20px; height: 10%; pointer-events: none; }
+        .hp-container { width: 40%; display: flex; flex-direction: column; }
+        .hp-bar { width: 100%; height: 15px; background: #444; border: 2px solid white; margin-top: 5px; transform: skewX(-15deg); overflow: hidden; position: relative; }
+        .hp-fill { height: 100%; transition: width 0.2s; }
+        .p1-fill { background: #00aaff; width: 100%; }
+        .p2-fill { background: #ff4444; width: 100%; }
+        .status-text { font-size: 12px; color: yellow; margin-top: 5px; height: 20px; text-shadow: 1px 1px 0 #000; white-space: nowrap; }
+        
+        /* Character Specific UI */
+        .ling-orbs { display: flex; gap: 3px; margin-top: 2px; }
+        .ling-orb { width: 10px; height: 10px; border-radius: 50%; border: 1px solid #fff; background: #333; }
+        .ling-orb.ready { background: #ffff00; box-shadow: 0 0 5px #ffff00; }
+        .ember-bar { width: 100%; height: 5px; background: #333; margin-top: 2px; }
+        .ember-fill { height: 100%; background: #ff5500; width: 0%; transition: width 0.1s; }
+        .combo-text { font-size: 24px; font-weight: bold; font-style: italic; color: #ffcc00; text-shadow: 2px 2px 0 #ff0000; position: absolute; top: 100px; transition: transform 0.1s; opacity: 0; }
+        #p1-combo { left: 10%; } #p2-combo { right: 10%; }
+
+        /* Controls */
+        .controls-layer { position: absolute; bottom: 0; left: 0; width: 100%; height: 100%; pointer-events: none; z-index: 50; }
+        .touch-btn { position: absolute; border-radius: 50%; background: rgba(255, 255, 255, 0.15); border: 2px solid rgba(255, 255, 255, 0.3); pointer-events: auto; display: flex; justify-content: center; align-items: center; color: white; font-weight: bold; backdrop-filter: blur(2px); touch-action: none; transition: all 0.1s; }
+        .touch-btn:active, .touch-btn.active { background: rgba(255, 255, 255, 0.4); transform: scale(0.95); }
+        .cd-overlay { position: absolute; top:0; left:0; right:0; bottom:0; background: rgba(0,0,0,0.7); border-radius: 50%; display: none; justify-content: center; align-items: center; font-size: 14px; }
+
+        /* P1 Layout */
+        .p1-move-left { bottom: 30px; left: 20px; width: 60px; height: 60px; }
+        .p1-move-right { bottom: 30px; left: 90px; width: 60px; height: 60px; }
+        .p1-jump { bottom: 100px; left: 55px; width: 50px; height: 50px; background: rgba(0, 200, 255, 0.2); }
+        .p1-dodge { bottom: 160px; left: 55px; width: 40px; height: 40px; background: rgba(255, 255, 0, 0.2); font-size: 10px;}
+        .p1-atk { bottom: 30px; left: 220px; width: 65px; height: 65px; border-color: #ff9900; background: rgba(255,150,0,0.2); font-size: 12px;}
+        .p1-s1 { bottom: 30px; left: 160px; width: 50px; height: 50px; border-color: #00aaff;}
+        .p1-s2 { bottom: 90px; left: 180px; width: 50px; height: 50px; border-color: #00aaff;}
+        .p1-s3 { bottom: 105px; left: 240px; width: 50px; height: 50px; border-color: #00aaff;}
+        .p1-chat { bottom: 160px; left: 110px; width: 40px; height: 40px; border-color: #fff; background: rgba(100,100,255,0.4); font-size: 16px; }
+
+        /* P2 Layout */
+        .p2-move-right { bottom: 30px; right: 20px; width: 60px; height: 60px; }
+        .p2-move-left { bottom: 30px; right: 90px; width: 60px; height: 60px; }
+        .p2-jump { bottom: 100px; right: 55px; width: 50px; height: 50px; background: rgba(255, 100, 100, 0.2); }
+        .p2-dodge { bottom: 160px; right: 55px; width: 40px; height: 40px; background: rgba(255, 255, 0, 0.2); font-size: 10px;}
+        .p2-atk { bottom: 30px; right: 220px; width: 65px; height: 65px; border-color: #ff9900; background: rgba(255,150,0,0.2); font-size: 12px;}
+        .p2-s1 { bottom: 30px; right: 160px; width: 50px; height: 50px; border-color: #ff4444;}
+        .p2-s2 { bottom: 90px; right: 180px; width: 50px; height: 50px; border-color: #ff4444;}
+        .p2-s3 { bottom: 105px; right: 240px; width: 50px; height: 50px; border-color: #ff4444;}
+        .p2-chat { bottom: 160px; right: 110px; width: 40px; height: 40px; border-color: #fff; background: rgba(255,100,100,0.4); font-size: 16px; }
+
+        .skill-label { font-size: 9px; position: absolute; bottom: -12px; width: 80px; text-align: center; text-shadow: 1px 1px 0 #000; pointer-events: none; left: -15px;}
+
+        #game-over-msg { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); display: none; background: rgba(0,0,0,0.95); padding: 30px; border: 2px solid white; text-align: center; z-index: 90; pointer-events: auto; border-radius: 10px; min-width: 300px; }
+        .restart-btn { background: #444; border: 2px solid #fff; padding: 10px 20px; color: white; margin-top: 15px; font-size: 16px; cursor: pointer; border-radius: 5px; }
+        
+        .ai-modal { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); width: 85%; max-width: 500px; background: #2d3748; border: 1px solid #4a5568; padding: 20px; z-index: 200; display: none; color: #e2e8f0; border-radius: 10px; box-shadow: 0 10px 30px rgba(0,0,0,0.5); max-height: 80vh; overflow-y: auto;}
+        .ai-btn { background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); border: none; color: white; padding: 8px 16px; border-radius: 20px; cursor: pointer; }
+
+        @media (max-width: 600px) {
+            #char-select-screen { flex-direction: column; }
+            .select-left { width: 100%; height: 35%; border-right: none; border-bottom: 1px solid #444; }
+            .select-right { width: 100%; height: 65%; }
+        }
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <canvas id="gameCanvas"></canvas>
+
+    <div id="char-select-screen" class="ui-layer">
+        <div class="select-left">
+            <h2 id="select-title">P1 (藍色) 請選擇</h2>
+            <button id="mode-toggle" class="mode-btn" onclick="toggleMode()">模式：雙人對戰</button>
+            <div class="char-grid" id="char-grid"></div>
+        </div>
+        <div class="select-right">
+            <div id="info-panel">
+                <div id="info-name"></div>
+                <div id="info-role"></div>
+                <div id="info-desc"></div>
+                <div class="skill-section-title">技能詳情</div>
+                <div id="info-skills"></div>
+                <div class="btn-group">
+                    <button id="confirm-btn" class="confirm-btn" onclick="confirmSelection()" disabled>鎖定選擇</button>
+                    <button class="secondary-btn" onclick="askAiForTips()">✨ AI 攻略</button>
+                    <button class="secondary-btn" onclick="showStatusGuide()">📖 狀態圖鑑</button>
+                </div>
+            </div>
+            <div id="info-placeholder" style="color:#666; text-align:center; margin-top:50%;">
+                <div style="font-size:40px; margin-bottom:10px;">👆</div>
+                點擊左側角色頭像<br>查看詳細情報與技能
+            </div>
+        </div>
+    </div>
+
+    <div class="ui-layer">
+        <div class="hud">
+            <div class="hp-container">
+                <div id="p1-name">Waiting...</div>
+                <div class="hp-bar"><div id="p1-hp" class="hp-fill p1-fill"></div></div>
+                <div id="p1-ember-bar" class="ember-bar" style="display:none;"><div id="p1-ember-fill" class="ember-fill"></div></div>
+                <div id="p1-ling-bar" class="ling-orbs" style="display:none;">
+                    <div class="ling-orb" id="p1-orb-0"></div><div class="ling-orb" id="p1-orb-1"></div><div class="ling-orb" id="p1-orb-2"></div>
+                </div>
+                <div id="p1-status" class="status-text"></div>
+                <div id="p1-combo" class="combo-text"></div>
+            </div>
+            <div class="hp-container" style="align-items: flex-end;">
+                <div id="p2-name">Waiting...</div>
+                <div class="hp-bar"><div id="p2-hp" class="hp-fill p2-fill"></div></div>
+                <div id="p2-ember-bar" class="ember-bar" style="display:none;"><div id="p2-ember-fill" class="ember-fill"></div></div>
+                <div id="p2-ling-bar" class="ling-orbs" style="display:none;">
+                    <div class="ling-orb" id="p2-orb-0"></div><div class="ling-orb" id="p2-orb-1"></div><div class="ling-orb" id="p2-orb-2"></div>
+                </div>
+                <div id="p2-status" class="status-text"></div>
+                <div id="p2-combo" class="combo-text"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Controls -->
+    <div class="controls-layer" id="p1-controls" style="display:none;">
+        <div class="touch-btn p1-move-left" data-key="p1-left">←</div>
+        <div class="touch-btn p1-move-right" data-key="p1-right">→</div>
+        <div class="touch-btn p1-jump" data-key="p1-jump">跳</div>
+        <div class="touch-btn p1-dodge" data-key="p1-dodge">閃<div class="cd-overlay"></div></div>
+        <div class="touch-btn p1-atk" data-key="p1-atk">攻</div>
+        <div class="touch-btn p1-s1" data-key="p1-s0"><span class="skill-label">S1</span><div class="cd-overlay"></div></div>
+        <div class="touch-btn p1-s2" data-key="p1-s1"><span class="skill-label">S2</span><div class="cd-overlay"></div></div>
+        <div class="touch-btn p1-s3" data-key="p1-s2"><span class="skill-label">S3</span><div class="cd-overlay"></div></div>
+        <div class="touch-btn p1-chat" onclick="triggerTaunt('p1')">💬</div>
+    </div>
+
+    <div class="controls-layer" id="p2-controls" style="display:none;">
+        <div class="touch-btn p2-move-left" data-key="p2-left">←</div>
+        <div class="touch-btn p2-move-right" data-key="p2-right">→</div>
+        <div class="touch-btn p2-jump" data-key="p2-jump">跳</div>
+        <div class="touch-btn p2-dodge" data-key="p2-dodge">閃<div class="cd-overlay"></div></div>
+        <div class="touch-btn p2-atk" data-key="p2-atk">攻</div>
+        <div class="touch-btn p2-s1" data-key="p2-s0"><span class="skill-label">S1</span><div class="cd-overlay"></div></div>
+        <div class="touch-btn p2-s2" data-key="p2-s1"><span class="skill-label">S2</span><div class="cd-overlay"></div></div>
+        <div class="touch-btn p2-s3" data-key="p2-s2"><span class="skill-label">S3</span><div class="cd-overlay"></div></div>
+        <div class="touch-btn p2-chat" onclick="triggerTaunt('p2')">💬</div>
+    </div>
+
+    <div id="game-over-msg">
+        <h2 id="winner-text">P1 Wins!</h2>
+        <button class="ai-btn" onclick="generateBattleReport()">📝 AI 賽後講評</button>
+        <button class="restart-btn" onclick="resetGame()">重新開始</button>
+    </div>
+    
+    <div id="ai-modal" class="ai-modal">
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+            <h3 style="margin:0; color:#a3bffa">說明 / AI 分析</h3>
+            <span style="cursor:pointer; font-size:24px;" onclick="document.getElementById('ai-modal').style.display='none'">×</span>
+        </div>
+        <div id="ai-content" class="ai-content"></div>
+    </div>
+</div>
+
+<script>
+// --- Constants & Config ---
+const apiKey = "";
+async function callGemini(p) { 
+    if(!apiKey) return "API Key未設定"; 
+    try {
+        const r=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({contents:[{parts:[{text:p}]}]})});
+        const d=await r.json();
+        return d.candidates?.[0]?.content?.parts?.[0]?.text || "AI 暫時無法回應...";
+    } catch(e){ return "連線錯誤，請檢查網絡。"; } 
+}
+
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+function resize() { canvas.width = window.innerWidth; canvas.height = window.innerHeight; }
+window.addEventListener('resize', resize);
+resize();
+
+const GRAVITY = 0.6;
+const GROUND_Y = canvas.height - 100;
+const FRICTION = 0.8;
+let shakeTimer = 0;
+
+// --- Data ---
+const STATUS_INFO = `
+<div style="line-height:1.8;">
+<b style="color:#ffcc00; font-size:18px;">狀態圖鑑 (Status Guide)</b><br><hr style="border-color:#555;">
+<b style="color:yellow;">💫 暈眩 (Stun)</b>: 無法移動、攻擊或使用技能。極度危險，易被連招。<br>
+<b style="color:#00ffff;">⚡ 儲能 (Charge)</b>: 歐姆專屬。吸收傷害轉化的能量，每層提升S2傷害與S3爆發上限。<br>
+<b style="color:red;">⛔ 禁武 (Silence)</b>: 卡俄斯法則。全場無法造成任何傷害或治療，僅能移動。戰術調整期。<br>
+<b style="color:orange;">💔 易傷 (Fragile/Vulnerable)</b>: 受到的傷害增加 30% - 100%。通常由卡俄斯法則或劍聖破甲造成。<br>
+<b style="color:#e6e6fa;">🌀 混亂 (Chaos)</b>: 卡俄斯法則。左右移動與技能按鍵隨機反向或互換。<br>
+<b style="color:orange;">💥 崩解 (Meltdown)</b>: 燼滅能量達100%時強制觸發。自我暈眩1.5秒，清空能量，但<b>重置所有技能冷卻</b>。<br>
+<b style="color:gray;">😫 衰竭 (Exhaust)</b>: 燼滅S2結束後觸發。移動速度減半，且無法獲得能量。<br>
+<b style="color:purple;">☠️ 中毒 (Poison)</b>: 死靈法師施加。每秒受到持續傷害。<br>
+<b style="color:red;">🩸 流血 (Bleed)</b>: 獵魔弓手陷阱施加。移動時會受到額外傷害。<br>
+<b style="color:gray;">📉 虛弱 (Weak)</b>: 聖騎士施加。造成的傷害降低 30%。<br>
+<b style="color:orange;">🔥 燃燒 (Burn)</b>: 爆破專家施加。持續受到火焰傷害。<br>
+<b style="color:cyan;">❄️ 緩速 (Slow)</b>: 移動速度降低 50%。<br>
+<b style="color:cyan;">⚓ 縛仙 (Grounded)</b>: 凌霄專屬。無法使用任何位移技能 (包括閃避)。<br>
+<b style="color:#fff;">🛡️ 堅韌/無敵 (Defense/Inv)</b>: 受傷減少或免疫。閃避期間為無敵。<br>
+<b style="color:gray;">🐌 淤滯 (Stasis)</b>: 凌霄短時間消耗過多丹元後觸發。減速且無法普攻。<br>
+<b style="color:#ff00ff;">🔗 宿命連結</b>: 輪迴專屬。受到的傷害會同步傳遞給連結的目標。<br>
+</div>
+`;
+
+const CHARACTERS = [
+    {
+        id: 'samsara', name: '輪迴 (Samsara)', icon: '☯️', color: '#ffffff', weapon: 'staff', hp: 85, speed: 3.5,
+        desc: '因果悖論的化身。生命值即為「因果負荷」。血量越低(負荷越低)，技能冷卻越慢但坦度高；血量越高(負荷越高)，技能冷卻極快但極度脆弱。',
+        skills: [
+            { name: '業火纏身 (Q)', cd: 60, type: 'samsara_q', desc: '向前方噴射業火。傷害取決於當前血量超過50%的部分。釋放後強制將血量重置回50%。' },
+            { name: '命線回溯 (W)', cd: 480, type: 'samsara_w', desc: '切斷所有因果，解除自身與敵人的所有狀態。若成功解除控制，回復血量(增加負荷)。' },
+            { name: '宿命置換 (E)', cd: 600, type: 'samsara_e', desc: '連結敵人。雙方受到的傷害共享。若在連結期間血量回復至90%以上，觸發過載造成爆發傷害。' }
+        ]
+    },
+    {
+        id: 'lingxiao', name: '仙罡御騎 - 凌霄', icon: '☁️', color: '#e6e6fa', weapon: 'staff', hp: 105, speed: 3.0,
+        desc: '一位以自身為陣眼，通過運轉丹元來布陣的重型飛行騎士。能在遠程消耗與陣地推進中切換。操作難度極高，需要精確管理「丹元」資源，避免因過快消耗而進入「淤滯」狀態。',
+        skills: [
+            { name: '九霄墜星陣 (Q)', cd: 300, type: 'ling_q', desc: '在指定區域布陣，短暫延遲後星輝墜落，造成中等傷害並施加「碎甲」(降防)。' },
+            { name: '周天護身陣 (W)', cd: 480, type: 'ling_w', desc: '在腳下布下防禦陣。獲得30%減傷並緩慢回血(1%/s)。無移速加成。' },
+            { name: '縛仙鎖靈陣 (E)', cd: 600, type: 'ling_e', desc: '射出符咒鎖鏈展開「縛仙陣」。陣內敵人減速並被「禁足」(無法位移)。' }
+        ]
+    },
+    {
+        id: 'ember', name: '均衡毀滅者 - 燼滅', icon: '🔥', color: '#ff5500', weapon: 'orb', hp: 100, speed: 3.2,
+        desc: '行走在毀滅邊緣的法師。核心機制是「能量管理」。能量越高技能越強，但超過75%會進入危險的「過載」狀態(受傷增加)，達到100%會「崩解」(暈眩)。高風險，高回報。',
+        skills: [
+            { name: '不穩定脈衝 (Q)', cd: 180, type: 'ember_pulse', desc: '發射一道脈衝。再次按下Q可手動引爆造成暈眩。過載狀態下引爆傷害翻倍。' },
+            { name: '能量過載 (W)', cd: 480, type: 'ember_overload_buff', desc: '鎖定當前能量獲得護盾與增傷。效果結束後進入「衰竭」狀態(減速、無法回能)。' },
+            { name: '虛空奇點 (E)', cd: 600, type: 'ember_singularity', desc: '創造奇點黑洞，吸附敵人並為自身回復能量。可用Q技能引爆奇點。' }
+        ]
+    },
+    {
+        id: 'khaos', name: '萬象編織者 - 卡俄斯', icon: '🌀', color: '#ff00ff', weapon: 'orb', hp: 90, speed: 3.2,
+        desc: '規則的化身。他不直接依靠蠻力，而是通過篡改戰場規則來取勝。擁有獨特的「萬象儀」系統，不同技能會改變當前生效的「因、果、律」法則。操作難度極高。',
+        skills: [
+            { name: '因果篡改 (Q)', cd: 240, type: 'khaos_link', desc: '連結對手。「因」主導時吸血，「果」主導時反彈傷害。' },
+            { name: '定律覆寫 (W)', cd: 360, type: 'khaos_field', desc: '創造悖論領域。領域內移動反向，或傷害/治療效果互換。' },
+            { name: '萬象歸寂 (E)', cd: 900, type: 'khaos_ult', desc: '終極技能。根據最高能量環，強制全場禁武(因)、全員易傷(果)或按鍵亂序(律)。' }
+        ]
+    },
+    {
+        id: 'ohm', name: '能量導體 - 歐姆', icon: '🔋', color: '#00ffff', weapon: 'orb', hp: 100, speed: 3.2,
+        desc: '防守反擊大師。本身不產生能量，依靠吸收對手攻擊來反擊。核心在於抓準時機開啟護盾吸收傷害，轉化為儲能層數，再進行爆發。',
+        skills: [ 
+            { name: '能量吸收 (Q)', cd: 480, type: 'ohm_absorb', desc: '展開絕對防禦護盾1.5秒。期間免疫傷害，並將受到的技能傷害轉化為「儲能」。' }, 
+            { name: '能量釋放 (W)', cd: 120, type: 'ohm_release', desc: '消耗一層儲能，發射追蹤能量彈。傷害隨儲能層數增加。' }, 
+            { name: '過載爆發 (E)', cd: 600, type: 'ohm_overload', desc: '引爆所有儲能，對周圍造成毀滅性打擊(最高造成敵方50%血量傷害)。' } 
+        ]
+    },
+    { id: 'knox', name: '混沌術士 - 諾克斯', icon: '🎲', color: '#00ffaa', weapon: 'staff', hp: 90, speed: 3.2, desc: '癡迷於隨機的瘋狂法師。技能效果完全隨機，可能秒殺對手，也可能坑了自己。', skills: [ {name:'混沌飛彈', cd:150, type: 'chaos_missile', desc:'軌跡隨機的飛彈，命中效果隨機(暈眩/暴擊/幫敵人回血!)'}, {name:'命運轉移', cd:300, type: 'chaos_shift', desc:'創造漩渦。吸收飛行道具反擊，或與敵人強制交換位置。'}, {name:'狂亂召喚', cd:500, type: 'chaos_summon', desc:'隨機召喚生物：史萊姆、小惡魔、寶箱(炸彈?)、或落雷。'} ] },
+    { id: 'sera', name: '虛空賽拉', icon: '🔮', color: '#bd00ff', weapon: 'orb', hp: 90, speed: 3.8, desc: '穿梭於虛空的刺客。擁有極高的機動性，利用殘影迷惑對手，並具備全圖直線貫穿能力。', skills: [ {name:'虛空置換', cd:180, type: 'void_swap', desc:'瞬間與場上的一個殘影交換位置。'}, {name:'虛空穿刺', cd:240, type: 'void_beam', damage:25, desc:'發射一道無限距離的虛空雷射，造成直線傷害。'}, {name:'鏡像迴響', cd:480, type: 'void_echo', desc:'命令所有殘影模仿本體上一次使用的技能。'} ] },
+    { id: 'blade', name: '疾風劍聖', icon: '⚔️', color: '#33ccff', weapon: 'sword', hp: 100, speed: 3.2, desc: '傳統近戰強者。擁有優秀的突進與範圍傷害能力，適合新手與進階玩家。', skills: [ {name:'居合斬', cd:120, type: 'dash_dmg', damage:25, desc:'快速向前突進並斬擊，造成傷害。'}, {name:'劍刃風暴', cd:300, type: 'aoe_self', radius:120, damage:30, desc:'旋轉劍刃攻擊周圍敵人，施加「破甲」效果。'}, {name:'心眼', cd:400, type: 'buff', buffType: 'counter', duration:60, desc:'進入招架姿態，反彈下一次受到的傷害。'} ] },
+    { id: 'archer', name: '獵魔弓手', icon: '🏹', color: '#99ff33', weapon: 'bow', hp: 85, speed: 3.8, desc: '靈活的遠程輸出。擅長利用陷阱限制對手走位，並透過風箏戰術消耗敵人。', skills: [ {name:'多重射擊', cd:100, type: 'proj_multi', damage:8, desc:'扇形射出五支箭矢。'}, {name:'捕獸夾', cd:300, type: 'trap', damage:15, duration:300, desc:'放置隱形陷阱，踩中者暈眩並「流血」。'}, {name:'後跳射擊', cd:240, type: 'evade_shot', damage:20, desc:'向後跳躍拉開距離，同時射出一箭。'} ] },
+    { id: 'paladin', name: '聖光騎士', icon: '🛡️', color: '#ffcc00', weapon: 'hammer', hp: 120, speed: 2.8, desc: '堅不可摧的坦克。擁有最高的生命值和自我治療能力，擅長持久戰。', skills: [ {name:'正義之錘', cd:150, type: 'proj_heavy', damage:20, desc:'拋物線投擲錘子，造成範圍傷害。'}, {name:'聖光治癒', cd:600, type: 'heal', amount:25, desc:'回復自身生命值，並獲得短暫「堅韌」(減傷)。'}, {name:'審判領域', cd:600, type: 'aoe_ground', damage:20, desc:'重擊地面，對周圍敵人造成傷害並施加「虛弱」。範圍增大。'} ] },
+    { id: 'bomber', name: '爆破專家', icon: '💣', color: '#ff6600', weapon: 'bomb', hp: 95, speed: 3.2, desc: '範圍傷害專家。所有技能都帶有爆炸效果，能造成大面積壓制。', skills: [ {name:'定時炸彈', cd:180, type: 'proj_bomb', damage:25, desc:'投擲一顆延時炸彈，爆炸造成「燃燒」。'}, {name:'火箭跳', cd:240, type: 'jump_atk', damage:15, desc:'利用爆炸反衝力高高跳起，落地造成傷害。'}, {name:'自爆無人機', cd:500, type: 'summon_drone', damage:35, desc:'釋放自動追蹤敵人的無人機。'} ] },
+    { id: 'necro', name: '死靈法師', icon: '💀', color: '#aa00ff', weapon: 'staff', hp: 90, speed: 3.0, desc: '折磨敵人的黑法師。擅長召喚僕從干擾對手，並通過毒素和吸血削弱敵人。', skills: [ {name:'靈魂火', cd:80, type: 'proj_homing', damage:12, desc:'發射追蹤靈魂彈，命中施加「中毒」。'}, {name:'召喚骷髏', cd:600, type: 'summon', hp:30, damage:5, desc:'從地底召喚骷髏兵協助戰鬥。'}, {name:'生命汲取', cd:400, type: 'drain', range:300, damage:20, desc:'持續吸取近身敵人的生命值。'} ] },
+    { id: 'assassin', name: '幻影刺客', icon: '🥷', color: '#cccccc', weapon: 'sword', hp: 80, speed: 4.2, desc: '高爆發的脆皮殺手。擁有極高的速度和瞬移能力，追求一擊必殺。', skills: [ {name:'苦無', cd:50, type: 'proj_fast', damage:8, desc:'快速投擲雙重苦無，造成「緩速」。'}, {name:'影分身', cd:300, type: 'clone', duration:180, desc:'製造一個靜止的分身迷惑對手。'}, {name:'瞬步', cd:360, type: 'teleport_back', damage:30, desc:'瞬間移動到敵人背後進行高傷背刺。'} ] }
+];
+
+// --- Global Vars ---
+let players = [], projectiles = [], effects = [], floatingTexts = [], gameState = 'SELECT';
+let p1CharIndex = -1, p2CharIndex = -1, turn = 'P1', isPvE = false;
+let inputState = { p1: {}, p2: {} };
+let globalRule = null; 
+let globalRuleTimer = 0;
+let activeTimers = [];
+let gameLoopId = null;
+
+// --- Classes ---
+class GameObject { constructor(x,y,c){this.x=x;this.y=y;this.color=c;this.marked=false;} }
+
+class FloatingText {
+    constructor(x, y, text, color, life=60) {
+        this.x = x; this.y = y; this.text = text; this.color = color; this.life = life; this.vy = -1;
+    }
+    update() { this.y += this.vy; this.life--; }
+    draw(ctx) {
+        ctx.globalAlpha = Math.max(0, this.life/60);
+        ctx.fillStyle = this.color; ctx.font = "bold 16px Arial"; ctx.textAlign = "center";
+        ctx.fillText(this.text, this.x, this.y);
+        ctx.globalAlpha = 1.0;
+    }
+}
+
+class Particle extends GameObject {
+    constructor(x, y, color, vx, vy, size, life) { super(x, y, color); this.vx = vx; this.vy = vy; this.size = size; this.life = life; this.maxLife = life; }
+    update() { this.x += this.vx; this.y += this.vy; this.life--; this.size *= 0.95; if(this.life <= 0) this.marked=true; }
+    draw(ctx) { ctx.globalAlpha = this.life / this.maxLife; ctx.fillStyle = this.color; ctx.beginPath(); ctx.arc(this.x, this.y, this.size, 0, Math.PI*2); ctx.fill(); ctx.globalAlpha = 1.0; }
+}
+
+class Player {
+    constructor(id, x, data) {
+        this.id = id; this.x = x; this.y = GROUND_Y; this.vx = 0; this.vy = 0;
+        this.data = data; this.hp = data.hp; this.maxHp = data.hp; this.color = data.color;
+        this.facingRight = id === 'p1'; this.cooldowns = [0,0,0]; this.atkCd = 0;
+        this.stunTimer = 0; this.invincible = 0; this.buffs = [];
+        this.aiTimer = 0; this.inputAI = {left:false,right:false,jump:false};
+        
+        // Character Specifics
+        this.rings = [0, 0, 0]; this.causalLink = false; // Khaos
+        this.ohmStorage = 0; this.isAbsorbing = false; // Ohm
+        this.remnantTimer = 0; // Sera
+        
+        // Ember Specifics
+        this.energy = 0; // 0-100
+        this.exhaustionTimer = 0;
+        this.overloadBuff = 0; // dmg mult %
+        this.emberPulseActive = false; // track for detonation
+        
+        // Ling Xiao Specifics
+        this.danyuan = 3; 
+        this.danyuanTimers = [0, 0, 0]; // Timers for each orb
+        this.stasisTimer = 0; 
+        this.lingRecentUsage = []; // timestamps
+        this.xiangangStacks = 0;
+        this.xiangangTimer = 0;
+        
+        // Samsara Specifics
+        if (this.data.id === 'samsara') {
+            this.hp = 85; // Initial Load
+            this.maxHp = 100; // Max Load
+        }
+
+        // Combo
+        this.combo = 0; this.comboTimer = 0;
+    }
+
+    update() {
+        if(this.hp <= 0) return;
+        
+        // Safety Check for NaN
+        if (isNaN(this.x) || isNaN(this.y)) { this.x = this.id==='p1'?100:canvas.width-100; this.y = GROUND_Y; this.vx=0; this.vy=0; }
+
+        if (isPvE && this.id === 'p2' && this.stunTimer <= 0) this.updateAI();
+
+        let inp = (isPvE && this.id==='p2') ? this.inputAI : (inputState[this.id] || {});
+        
+        const paradox = effects.find(e => e instanceof Trap && e.type === 'khaos_field');
+        let moveLeft = inp.left, moveRight = inp.right;
+        if (paradox && Math.abs(this.x - paradox.x) < 150 && this.data.id !== 'khaos' && paradox.subType === 'law') {
+             if (Math.floor(Date.now()/500) % 2 === 0) { moveLeft = inp.right; moveRight = inp.left; }
+        }
+
+        if(this.stunTimer > 0) {
+            this.stunTimer--; 
+            if(this.stunTimer===0 && this.data.id==='sera') this.spawnRemnant(); 
+        } else {
+            let speedMod = 1.0;
+            // Status Slow
+            if (this.buffs.find(b=>b.type==='slow_short')) speedMod = 0.5;
+            if (this.buffs.find(b=>b.type==='grounded')) speedMod = 0.6;
+
+            // Ember Exhaustion Slow
+            if (this.data.id === 'ember') {
+                if (this.exhaustionTimer > 0) { 
+                    this.exhaustionTimer--; 
+                    speedMod = 0.5; 
+                } else if (this.energy < 100) {
+                    this.energy = Math.min(100, this.energy + 0.08); 
+                }
+                
+                if (this.energy >= 100 && this.stunTimer <= 0 && this.exhaustionTimer <= 0) {
+                    this.stunTimer = 90; 
+                    this.energy = 0;
+                    this.cooldowns = [0,0,0]; 
+                    floatingTexts.push(new FloatingText(this.x, this.y-50, "💥 MELTDOWN!", "red"));
+                    createExplosion(this.x, this.y-30, 'orange', 20);
+                    shakeScreen();
+                }
+            }
+            
+            // Ling Xiao Stasis
+            if (this.data.id === 'lingxiao') {
+                if (this.stasisTimer > 0) { this.stasisTimer--; speedMod = 0.8; }
+                // Danyuan Recharge
+                for(let i=0; i<3; i++) {
+                    if (this.danyuanTimers[i] > 0) {
+                        this.danyuanTimers[i]--;
+                        if (this.danyuanTimers[i] <= 0) this.danyuan++;
+                    }
+                }
+                // Xiangang Decay
+                if(this.xiangangTimer > 0) {
+                    this.xiangangTimer--;
+                    if(this.xiangangTimer <= 0) this.xiangangStacks = 0;
+                }
+                // Passive 2: Resonance
+                let allOnCd = true;
+                for(let i=0; i<3; i++) if (this.danyuanTimers[i] <= 0) allOnCd = false;
+                if (allOnCd && this.cooldowns[0] > 0) { 
+                     this.buffs.push({type: 'defense_up', timer: 180}); 
+                     this.cooldowns[0] = 0; 
+                     floatingTexts.push(new FloatingText(this.x, this.y-60, "RESONANCE!", "#e6e6fa"));
+                     updateCd(this.id, 0, 0); 
+                }
+            }
+
+            if(moveLeft) { this.vx -= 1; this.facingRight = false; }
+            if(moveRight) { this.vx += 1; this.facingRight = true; }
+            if(inp.jump && this.y >= GROUND_Y) { this.vy = -12; if(this.data.id==='sera') this.spawnRemnant(); }
+            
+            const limit = this.data.speed * speedMod;
+            this.vx = Math.max(-limit, Math.min(limit, this.vx));
+        }
+        
+        this.vy += GRAVITY; this.vx *= FRICTION; this.x += this.vx; this.y += this.vy;
+        if(this.y > GROUND_Y) { this.y = GROUND_Y; this.vy = 0; }
+        if(this.x < 20) this.x = 20; if(this.x > canvas.width-20) this.x = canvas.width-20;
+        
+        let cdRate = 1;
+        if (paradox && Math.abs(this.x - paradox.x) < 150 && paradox.subType === 'cause') cdRate = 2; 
+        if (globalRule === 'silence') cdRate = 0.5; 
+        
+        // Samsara CD Logic (Decay Buff)
+        if (this.data.id === 'samsara') {
+            if (this.hp > 50) {
+                cdRate = 1 + (this.hp - 50) * 0.04; // Up to 3.0x
+            } else {
+                cdRate = 0.5; // Sluggish when tanky
+            }
+            // Drift to 50 (Slower decay for buff)
+            if (this.hp > 50) this.hp -= 0.02;
+            else if (this.hp < 50) this.hp += 0.02;
+        }
+
+        this.cooldowns = this.cooldowns.map(c => c > 0 ? c - cdRate : 0);
+        if(this.atkCd > 0) this.atkCd--;
+        if(this.invincible > 0) this.invincible--;
+        
+        this.buffs = this.buffs.filter(b => {
+            b.timer--;
+            if (b.timer % 60 === 0) {
+                if (b.type === 'poison') this.takeDamage(3, null, 'dot');
+                if (b.type === 'bleed' && Math.abs(this.vx) > 1) this.takeDamage(5, null, 'dot');
+                if (b.type === 'burn') this.takeDamage(4, null, 'dot');
+                // Ling Xiao W Regen (nerfed to 1 per tick)
+                if (b.type === 'ling_regen') this.heal(1); 
+            }
+            return b.timer > 0;
+        });
+
+        if(this.causalLink) this.causalLink--; 
+        if(this.comboTimer > 0) { this.comboTimer--; if(this.comboTimer<=0) this.combo=0; }
+
+        if (this.data.id === 'sera' && Math.abs(this.vx) > 3 && ++this.remnantTimer > 60) {
+            this.spawnRemnant(); this.remnantTimer = 0;
+        }
+    }
+
+    updateAI() {
+        this.aiTimer++;
+        if (this.aiTimer < 30) return; 
+        if (this.aiTimer % 30 === 0) {
+            const enemy = players.find(p => p.id !== this.id);
+            if(!enemy) return;
+            const dist = Math.abs(this.x - enemy.x);
+            this.facingRight = enemy.x > this.x;
+            if (dist > 200) this.inputAI = {left: !this.facingRight, right: this.facingRight, jump: false};
+            else if (dist < 100) this.inputAI = {left: this.facingRight, right: !this.facingRight, jump: Math.random()<0.3};
+            else this.inputAI = {left: false, right: false, jump: false};
+            
+            if (this.data.id === 'ember' && this.energy >= 75 && this.cooldowns[0]<=0) this.useSkill(0); 
+            if (this.data.id === 'lingxiao' && this.danyuan > 0 && Math.random() < 0.5) this.useSkill(Math.floor(Math.random()*3));
+            if (this.data.id === 'samsara') { if(this.hp > 60) this.useSkill(0); }
+
+            if (Math.random() < 0.4) {
+                const sIdx = Math.floor(Math.random()*3);
+                if (this.cooldowns[sIdx] <= 0) this.useSkill(sIdx);
+                else if (dist < 100 && this.atkCd <= 0) this.basicAttack();
+            }
+        }
+    }
+
+    addCombo() {
+        this.combo++;
+        this.comboTimer = 120; 
+        const el = document.getElementById(this.id + '-combo');
+        el.innerText = this.combo + " HITS!";
+        el.style.opacity = 1;
+        el.style.transform = "scale(1.5)";
+        setTimeout(() => el.style.transform = "scale(1)", 100);
+        setTimeout(() => { if(this.comboTimer<=0) el.style.opacity=0; }, 2000);
+        
+        if (this.data.id === 'lingxiao' && this.xiangangStacks < 4) {
+            this.xiangangStacks++;
+            this.xiangangTimer = 300; 
+            floatingTexts.push(new FloatingText(this.x, this.y-70, `仙罡 x${this.xiangangStacks}`, "#e6e6fa"));
+        }
+    }
+
+    draw(ctx) {
+        if(this.hp <= 0) return;
+        if(this.invincible > 0 && Math.floor(Date.now()/50)%2===0) return;
+        const hw = this.facingRight ? 1 : -1;
+        
+        if (this.isAbsorbing) {
+            ctx.save(); ctx.strokeStyle = '#00ffff'; ctx.lineWidth = 3; ctx.setLineDash([5, 5]); ctx.beginPath(); ctx.arc(this.x, this.y-30, 45, 0, Math.PI*2); ctx.stroke(); ctx.fillStyle = 'rgba(0, 255, 255, 0.2)'; ctx.fill(); ctx.restore();
+        }
+
+        ctx.save(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 2;
+        const hx = this.x + hw*15, hy = this.y-30;
+        // Weapon
+        if(this.data.weapon === 'sword') { ctx.beginPath(); ctx.moveTo(hx, hy); ctx.lineTo(hx+hw*30, hy-10); ctx.stroke(); }
+        else if(this.data.weapon === 'bow') { ctx.beginPath(); ctx.arc(hx+hw*10, hy, 15, -1.5, 1.5, this.facingRight); ctx.stroke(); }
+        else if(this.data.weapon === 'staff' || this.data.weapon === 'orb') { ctx.beginPath(); ctx.arc(hx+hw*10, hy-10, 5, 0, Math.PI*2); ctx.fillStyle = this.color; ctx.fill(); }
+        else if(this.data.weapon === 'hammer') { ctx.fillStyle='#888'; ctx.fillRect(hx+hw*10, hy-20, 20, 15); }
+        ctx.restore();
+
+        ctx.strokeStyle = this.color; ctx.lineWidth = 4;
+        ctx.beginPath(); ctx.arc(this.x, this.y-60, 10, 0, Math.PI*2);
+        ctx.moveTo(this.x, this.y-50); ctx.lineTo(this.x, this.y-25);
+        ctx.moveTo(this.x, this.y-25); ctx.lineTo(this.x-10, this.y);
+        ctx.moveTo(this.x, this.y-25); ctx.lineTo(this.x+10, this.y);
+        ctx.moveTo(this.x, this.y-50); ctx.lineTo(hx, hy);
+        ctx.stroke();
+        
+        if(this.stunTimer>0) ctx.fillText('💫', this.x-5, this.y-80);
+        if(this.causalLink) { ctx.strokeStyle='red'; ctx.beginPath(); ctx.moveTo(this.x, this.y-60); const e=players.find(p=>p.id!==this.id); if(e) ctx.lineTo(e.x, e.y-60); ctx.stroke(); }
+        if(this.data.id==='khaos') this.drawRings(ctx);
+        if (this.buffs.find(b=>b.type==='fate_link')) { ctx.strokeStyle='white'; ctx.setLineDash([2,2]); ctx.beginPath(); ctx.moveTo(this.x, this.y-40); const e=players.find(p=>p.id!==this.id); ctx.lineTo(e.x, e.y-40); ctx.stroke(); ctx.setLineDash([]); }
+        
+        const statusEl = document.getElementById(this.id + '-status');
+        let statusStr = "";
+        if (this.data.id === 'ohm') statusStr += '⚡'.repeat(this.ohmStorage);
+        if (this.data.id === 'ember') {
+            if (this.energy > 75) statusStr += " [OVERLOAD] ";
+            if (this.exhaustionTimer > 0) statusStr += " [EXHAUST] ";
+            const bar = document.getElementById(this.id+'-ember-fill');
+            const container = document.getElementById(this.id+'-ember-bar');
+            if(container) {
+                container.style.display = 'block';
+                bar.style.width = this.energy + '%';
+                bar.style.backgroundColor = this.energy > 75 ? 'red' : '#ff5500';
+            }
+        }
+        if (this.data.id === 'lingxiao') {
+            if (this.stasisTimer > 0) statusStr += " [🐌]";
+            if (this.xiangangStacks > 0) statusStr += ` [✨x${this.xiangangStacks}]`;
+            const cont = document.getElementById(this.id+'-ling-bar');
+            cont.style.display = 'flex';
+            for(let i=0; i<3; i++) {
+                const orb = document.getElementById(`${this.id}-orb-${i}`);
+                if (this.danyuanTimers[i] <= 0) orb.classList.add('ready');
+                else orb.classList.remove('ready');
+            }
+        }
+        if (this.data.id === 'samsara') {
+            statusStr += ` [LOAD: ${Math.floor(this.hp)}%]`;
+        }
+
+        if (this.isAbsorbing) statusStr += " [ABSORB]";
+        if (this.invincible>0) statusStr += " [INV]";
+        this.buffs.forEach(b => {
+            if(b.type==='poison') statusStr += " [☠️]";
+            if(b.type==='weak') statusStr += " [📉]";
+            if(b.type==='bleed') statusStr += " [🩸]";
+            if(b.type==='burn') statusStr += " [🔥]";
+            if(b.type==='slow_short' || b.type==='grounded') statusStr += " [❄️]";
+            if(b.type==='defense_up') statusStr += " [🛡️]";
+            if(b.type==='vulnerable' || b.type==='shatter') statusStr += " [💔]";
+            if(b.type==='fate_link') statusStr += " [🔗]";
+        });
+        statusEl.innerText = statusStr;
+    }
+
+    drawRings(ctx) {
+        const cols = ['red', 'lime', 'blue'];
+        for(let i=0; i<3; i++) {
+            ctx.fillStyle = cols[i];
+            const h = (this.rings[i] / 100) * 10;
+            ctx.fillRect(this.x - 20 + i*15, this.y - 90 - h, 10, h);
+            ctx.strokeRect(this.x - 20 + i*15, this.y - 100, 10, 10);
+        }
+    }
+
+    basicAttack() {
+        if(this.atkCd > 0 || this.stunTimer > 0 || this.isAbsorbing || this.stasisTimer > 0) return;
+        this.atkCd = 30;
+        const enemy = players.find(p=>p.id!==this.id);
+        if(enemy) this.facingRight = enemy.x > this.x; 
+        const dir = this.facingRight ? 1 : -1;
+        if (globalRule === 'silence') return; 
+
+        if (this.data.id === 'necro' && enemy) enemy.applyStatus('poison', 180);
+        if (this.data.id === 'paladin' && enemy) enemy.applyStatus('weak', 180);
+
+        if(['sword','hammer'].includes(this.data.weapon) || this.data.id === 'assassin') {
+            createExplosion(this.x+dir*30, this.y-30, '#fff', 5);
+            projectiles.push(new Projectile(this.id, this.x+dir*30, this.y-30, dir*12, 0, {type:'sword_wave', damage:6, color:this.color, life:20}));
+        } else {
+            let type='basic', speed=12, grav=false;
+            if(this.data.weapon==='bomb') { type='proj_bomb'; speed=8; grav=true; }
+            projectiles.push(new Projectile(this.id, this.x+dir*20, this.y-30, dir*speed, grav?-5:0, {type, damage:3, color:this.color, gravity:grav}));
+        }
+    }
+    
+    applyStatus(type, duration) {
+        if (type === 'shatter') {
+             const existing = this.buffs.find(b => b.type === 'shatter');
+             if (existing && existing.stacks < 2) existing.stacks++;
+             else if (!existing) this.buffs.push({type: 'shatter', timer: duration, stacks: 1});
+             floatingTexts.push(new FloatingText(this.x, this.y-50, "SHATTERED", "gray"));
+             return;
+        }
+        if (!this.buffs.find(b => b.type === type)) {
+            this.buffs.push({type, timer: duration});
+            let text = type;
+            if(type==='poison') text="POISONED";
+            if(type==='weak') text="WEAKENED";
+            if(type==='bleed') text="BLEEDING";
+            if(type==='burn') text="BURNING";
+            if(type==='slow_short') text="SLOWED";
+            if(type==='grounded') text="GROUNDED";
+            if(type==='defense_up') text="DEFENSE UP";
+            if(type==='vulnerable') text="EXPOSED";
+            if(type==='fate_link') text="FATE LINKED";
+            floatingTexts.push(new FloatingText(this.x, this.y-50, text, 'white'));
+        }
+    }
+
+    spawnRemnant() { effects.push(new Remnant(this.id, this.x, this.y, this.facingRight)); }
+    dodge() { 
+        if(this.cooldowns[3]>0 || (this.buffs.find(b=>b.type==='grounded'))) return; 
+        this.vx = (this.facingRight?1:-1)*15; this.cooldowns[3]=60; this.invincible=20; updateCd(this.id, 'dodge', 60); 
+    }
+    
+    takeDamage(n, sourcePlayer, type='hit') {
+        if(this.invincible>0 || globalRule === 'silence') return; 
+        
+        // Defense check
+        if (this.buffs.find(b => b.type === 'defense_up')) n *= (this.data.id === 'lingxiao' ? 0.7 : 0.5);
+        if (this.buffs.find(b => b.type === 'vulnerable')) n *= 1.3;
+        const shat = this.buffs.find(b => b.type === 'shatter');
+        if (shat) n *= (1 + shat.stacks * 0.2); 
+
+        if (sourcePlayer && sourcePlayer.buffs.find(b => b.type === 'weak')) n *= 0.7;
+        if (sourcePlayer && sourcePlayer.data.id === 'lingxiao') n *= (1 + sourcePlayer.xiangangStacks * 0.02);
+
+        if (this.data.id === 'ember' && this.energy > 75) n *= 1.3;
+
+        if (this.data.id === 'ohm' && this.isAbsorbing && n > 0) {
+            if(this.ohmStorage < 3) { 
+                this.ohmStorage++; 
+                createExplosion(this.x, this.y-30, '#00ffff', 10); 
+                floatingTexts.push(new FloatingText(this.x, this.y-50, "⚡ CHARGE!", "#00ffff"));
+            } 
+            return;
+        }
+
+        if (this.data.id === 'khaos' && this.causalLink > 0 && sourcePlayer) { 
+            sourcePlayer.takeDamage(n, null, 'reflect'); 
+            createExplosion(this.x, this.y-30, 'red', 5); 
+            floatingTexts.push(new FloatingText(this.x, this.y-60, "REFLECT!", "red"));
+            return; 
+        }
+        
+        if (sourcePlayer && sourcePlayer.data.id === 'khaos' && sourcePlayer.causalLink > 0) sourcePlayer.heal(n);
+        if (globalRule === 'fragile') { n *= 2; floatingTexts.push(new FloatingText(this.x, this.y-40, "CRIT!", "orange")); }
+        
+        if (type !== 'swap') {
+            const paradox = effects.find(e => e instanceof Trap && e.type === 'khaos_field');
+            if (paradox && paradox.subType === 'effect' && Math.abs(this.x - paradox.x) < 150) { 
+                this.heal(n, 'swap'); 
+                return; 
+            }
+        }
+
+        if(this.buffs.find(b=>b.type==='counter') && sourcePlayer) { sourcePlayer.takeDamage(n, this, 'reflect'); this.buffs=[]; return; }
+
+        if (type !== 'shared' && this.buffs.find(b => b.type === 'fate_link')) {
+             const other = players.find(p => p.id !== this.id);
+             if (other) other.takeDamage(n, sourcePlayer, 'shared');
+        }
+
+        this.hp -= n; 
+        if (sourcePlayer) sourcePlayer.addCombo();
+        
+        const hpText = this.data.id === 'samsara' ? "LOAD: " : "HP: ";
+        floatingTexts.push(new FloatingText(this.x, this.y-30, "-" + Math.floor(n) + " | " + hpText + Math.floor(this.hp), "red"));
+
+        if(this.hp<=0) endGame(this.id==='p1'?'P2':'P1'); 
+        updateHp(); createExplosion(this.x,this.y-30,'red',5);
+    }
+
+    heal(n, type='normal') { 
+        if(globalRule === 'silence') return;
+        if (type !== 'swap') {
+            const paradox = effects.find(e => e instanceof Trap && e.type === 'khaos_field');
+            if (paradox && paradox.subType === 'effect' && Math.abs(this.x - paradox.x) < 150) { this.takeDamage(n, null, 'swap'); return; }
+        }
+        
+        if (this.data.id === 'samsara' && this.buffs.find(b => b.type === 'fate_link') && this.hp + n >= 90) {
+             const enemy = players.find(p => p.id !== this.id);
+             if (enemy) {
+                 enemy.takeDamage(30, this);
+                 createExplosion(enemy.x, enemy.y, 'white', 50);
+                 floatingTexts.push(new FloatingText(enemy.x, enemy.y-60, "FATE OVERLOAD!", "white"));
+             }
+        }
+
+        this.hp = Math.min(this.hp+n, this.maxHp); 
+        updateHp(); 
+        createExplosion(this.x,this.y-30,'lime',5);
+        const hpText = this.data.id === 'samsara' ? "LOAD: " : "HP: ";
+        floatingTexts.push(new FloatingText(this.x, this.y-30, "+" + Math.floor(n) + " | " + hpText + Math.floor(this.hp), "lime"));
+    }
+    
+    stun(t) { this.stunTimer = t; floatingTexts.push(new FloatingText(this.x, this.y-50, "STUNNED", "yellow")); }
+
+    useSkill(idx) {
+        if(this.cooldowns[idx]>0 || this.stunTimer>0 || this.isAbsorbing) return;
+        if(globalRule === 'silence' && idx !== 3) return; 
+        
+        // Ember Block
+        if (this.data.id === 'ember') {
+            if (this.exhaustionTimer > 0) return; 
+            if (idx === 0 && this.energy < 20 && !this.emberPulseActive) return;
+            if (idx === 2 && this.energy < 30) return;
+        }
+
+        // Ling Xiao Resource Check
+        if (this.data.id === 'lingxiao') {
+            if (this.danyuan <= 0) return;
+            this.danyuan--;
+            const slot = this.danyuanTimers.findIndex(t => t <= 0);
+            if (slot !== -1) this.danyuanTimers[slot] = 180; 
+            else this.danyuanTimers[2] = 180; 
+            this.lingRecentUsage.push(Date.now());
+            this.lingRecentUsage = this.lingRecentUsage.filter(t => Date.now() - t < 3000);
+            if (this.lingRecentUsage.length >= 2) { 
+                this.stasisTimer = 120; floatingTexts.push(new FloatingText(this.x, this.y-60, "STASIS", "gray"));
+            }
+        }
+
+        const s = this.data.skills[idx];
+        this.cooldowns[idx] = s.cd; updateCd(this.id, idx, s.cd);
+        const enemy = players.find(p=>p.id!==this.id);
+        if(enemy) this.facingRight = enemy.x > this.x; 
+        const dir = this.facingRight ? 1 : -1;
+
+        // --- UNIFIED SKILL SWITCH (Fixing Logic Holes) ---
+        switch(s.type) {
+            // Generic / Old Characters
+            case 'dash_dmg':
+                this.vx = dir * 25; 
+                this.invincible = 15; 
+                setTimeout(() => { if(enemy && getDist(this.x, this.y, enemy.x, enemy.y) < 100) enemy.takeDamage(s.damage, this); }, 100);
+                break;
+            case 'aoe_self':
+                createExplosion(this.x, this.y-30, this.color, 20);
+                if (enemy && getDist(this.x, this.y, enemy.x, enemy.y) < s.radius) {
+                    enemy.takeDamage(s.damage, this);
+                    if(this.data.id==='blade') enemy.applyStatus('vulnerable', 240);
+                }
+                break;
+            case 'buff':
+                this.buffs.push({type: s.buffType, timer: s.duration});
+                floatingTexts.push(new FloatingText(this.x, this.y-60, "COUNTER", "white"));
+                break;
+            case 'proj_multi':
+                [-2, -1, 0, 1, 2].forEach(d => projectiles.push(new Projectile(this.id, this.x, this.y-30, dir*10, d, {damage:s.damage, color:this.color})));
+                break;
+            case 'trap':
+                const t = new Trap(this.id, this.x, GROUND_Y, s.damage, s.duration, 'trap');
+                if(this.data.id==='archer') t.applyBleed = true;
+                effects.push(t);
+                break;
+            case 'evade_shot':
+                this.vx = -dir * 15; this.vy = -8;
+                projectiles.push(new Projectile(this.id, this.x, this.y-30, dir*15, 0, {damage:s.damage, color:this.color}));
+                break;
+            case 'proj_heavy':
+                projectiles.push(new Projectile(this.id, this.x, this.y-40, dir*10, -8, {type:'proj_heavy', damage:s.damage, color:this.color, gravity:true}));
+                break;
+            case 'heal':
+                this.heal(s.amount);
+                if (this.data.id === 'paladin') this.applyStatus('defense_up', 180);
+                break;
+            case 'aoe_ground':
+                if (enemy) {
+                    effects.push(new Trap(this.id, enemy.x, GROUND_Y, s.damage, 10, 'instant'));
+                    if (this.data.id === 'paladin') enemy.applyStatus('weak', 300);
+                } else {
+                    effects.push(new Trap(this.id, this.x + dir * 100, GROUND_Y, s.damage, 10, 'instant'));
+                }
+                createExplosion(this.x, GROUND_Y, 'gold', 30);
+                break;
+            case 'proj_bomb':
+                projectiles.push(new Projectile(this.id, this.x, this.y-40, dir*10, -8, {type:'proj_bomb', damage:s.damage, color:this.color, gravity:true}));
+                break;
+            case 'jump_atk':
+                this.vy = -18; this.vx = dir * 8;
+                setTimeout(()=>effects.push(new Trap(this.id, this.x, GROUND_Y, s.damage, 10, 'instant')), 600);
+                break;
+            case 'summon_drone':
+                effects.push(new Summon(this.id, this.x, this.y-50, 'drone'));
+                break;
+            case 'proj_homing':
+                projectiles.push(new Projectile(this.id, this.x, this.y-40, dir*8, 0, {type:'proj_homing', damage:s.damage, color:this.color}));
+                break;
+            case 'summon':
+                effects.push(new Summon(this.id, this.x+dir*50, this.y-20, 'skeleton'));
+                break;
+            case 'drain':
+                if(enemy && getDist(this.x, this.y, enemy.x, enemy.y) < s.range) {
+                    enemy.takeDamage(s.damage, this); this.heal(s.damage);
+                    createExplosion(enemy.x, enemy.y, 'purple', 10);
+                }
+                break;
+            case 'proj_fast':
+                projectiles.push(new Projectile(this.id, this.x, this.y-30, dir*20, 0, {damage:s.damage, color:this.color}));
+                setTimeout(()=>projectiles.push(new Projectile(this.id, this.x, this.y-30, dir*20, 0, {damage:s.damage, color:this.color})), 100); // Double throw
+                break;
+            case 'clone':
+                effects.push(new Summon(this.id, this.x, this.y, 'clone'));
+                this.x += dir * 150;
+                break;
+            case 'teleport_back':
+                if (enemy) {
+                    this.x = enemy.x - (enemy.facingRight ? 50 : -50);
+                    this.y = enemy.y;
+                    enemy.takeDamage(s.damage, this);
+                    floatingTexts.push(new FloatingText(this.x, this.y-50, "CRIT!", "red"));
+                }
+                break;
+
+            // Samsara
+            case 'samsara_q':
+                let dmg = 20; // Buffed base
+                if (this.hp > 50) { dmg += (this.hp - 50) * 1.2; this.hp = 50; updateHp(); } 
+                projectiles.push(new Projectile(this.id, this.x, this.y-30, dir*15, 0, {type:'proj_homing', damage:dmg, color:'white'}));
+                shakeScreen();
+                break;
+            case 'samsara_w':
+                let cleansed = this.buffs.length > 0 || this.stunTimer > 0;
+                this.buffs = []; this.stunTimer = 0;
+                if (enemy) enemy.buffs = []; 
+                createExplosion(this.x, this.y, 'cyan', 50);
+                if (cleansed) this.heal(25); // Buffed heal
+                break;
+            case 'samsara_e':
+                if (enemy) {
+                    this.buffs.push({type: 'fate_link', timer: 300});
+                    enemy.buffs.push({type: 'fate_link', timer: 300});
+                    floatingTexts.push(new FloatingText(this.x, this.y-60, "FATE LINKED", "white"));
+                }
+                break;
+
+            // Ling Xiao
+            case 'ling_q':
+                setTimeout(() => { effects.push(new Trap(this.id, enemy ? enemy.x : this.x + dir*150, GROUND_Y, 15, 10, 'ling_star')); }, 400); 
+                break;
+            case 'ling_w':
+                this.buffs.push({type: 'defense_up', timer: 240});
+                this.buffs.push({type: 'ling_regen', timer: 240});
+                break;
+            case 'ling_e':
+                projectiles.push(new Projectile(this.id, this.x, this.y-40, dir*12, 0, {type:'ling_bind', damage:5, color:'#e6e6fa'}));
+                break;
+
+            // Ember
+            case 'ember_pulse':
+                const pulse = projectiles.find(p => p.oid === this.id && p.cfg.isPulse);
+                if (pulse) {
+                    pulse.marked = true; createExplosion(pulse.x, pulse.y, 'orange', 50);
+                    if (enemy && getDist(pulse.x, pulse.y, enemy.x, enemy.y) < 120) {
+                        let edmg = 20; if (this.energy > 75) edmg *= 2; 
+                        enemy.takeDamage(edmg, this); enemy.stun(30);
+                    }
+                    this.emberPulseActive = false; shakeScreen();
+                } else if (this.energy >= 20) {
+                    this.energy -= 20;
+                    projectiles.push(new Projectile(this.id, this.x, this.y-30, dir*8, 0, {type:'ember_pulse', damage:10, color:'orange', isPulse:true}));
+                    this.emberPulseActive = true;
+                    // No CD set yet, wait for detonation
+                    this.cooldowns[idx] = 0; updateCd(this.id, idx, 0);
+                }
+                break;
+            case 'ember_overload_buff':
+                this.buffs.push({type: 'overload', timer: 240});
+                effects.push(new ChaosDice(this, Math.floor(this.energy), "SHIELD"));
+                setTimeout(() => { this.exhaustionTimer = 240; floatingTexts.push(new FloatingText(this.x, this.y-60, "EXHAUSTED", "gray")); }, 4000);
+                break;
+            case 'ember_singularity':
+                this.energy -= 30;
+                effects.push(new Summon(this.id, this.x + dir * 200, this.y-50, 'singularity'));
+                break;
+
+            // Khaos
+            case 'khaos_link':
+                this.causalLink = 300; 
+                floatingTexts.push(new FloatingText(this.x, this.y-80, "LINKED!", "red"));
+                break;
+            case 'khaos_field':
+                effects.push(new Trap(this.id, this.x, GROUND_Y, 0, 240, 'khaos_field', 'cause')); // Simplified to random or fixed for now since ring logic was complex
+                break;
+            case 'khaos_ult':
+                startGlobalRule('chaos', 360); shakeScreen();
+                break;
+
+            // Ohm
+            case 'ohm_absorb':
+                this.isAbsorbing = true; floatingTexts.push(new FloatingText(this.x, this.y-60, "SHIELD", "#00ffff")); setTimeout(()=>this.isAbsorbing=false, 1500);
+                break;
+            case 'ohm_release':
+                let odmg = 10 + (this.ohmStorage * 15);
+                projectiles.push(new Projectile(this.id, this.x, this.y-40, dir*12, 0, {type:'proj_homing', damage:odmg, color:'#00ffff'}));
+                if(this.ohmStorage>0) this.ohmStorage--;
+                break;
+            case 'ohm_overload':
+                createExplosion(this.x, this.y, '#00ffff', 80); shakeScreen();
+                if (enemy && getDist(this.x, this.y, enemy.x, enemy.y)<250) {
+                    let odmg = this.ohmStorage * 30; if(this.ohmStorage === 3) odmg = enemy.hp * 0.5;
+                    enemy.takeDamage(Math.max(20, odmg), this); enemy.stun(40);
+                }
+                this.ohmStorage = 0;
+                break;
+
+            // Knox
+            case 'chaos_missile':
+                 projectiles.push(new Projectile(this.id, this.x, this.y-40, dir*8, 0, {type:'chaos_missile', damage:15, color:this.color}));
+                 break;
+            case 'chaos_shift':
+                 if (enemy && getDist(this.x, this.y, enemy.x, enemy.y) < 150) {
+                     const tx=this.x; this.x=enemy.x; enemy.x=tx; createExplosion(this.x, this.y, '#00ffaa');
+                 }
+                 break;
+            case 'chaos_summon':
+                const types=['slime','imp','chest','lightning'];
+                effects.push(new Summon(this.id, this.x+dir*60, this.y-50, types[Math.floor(Math.random()*types.length)]));
+                break;
+
+            // Sera
+            case 'void_swap':
+                 this.spawnRemnant(); this.vx=-dir*20;
+                 break;
+            case 'void_beam':
+                 effects.push(new Beam(this.id, this.x+dir*20, this.y-30, dir, 25, 20));
+                 break;
+            case 'void_echo':
+                 effects.filter(e=>e instanceof Remnant).forEach(r=>r.mimic('void_beam'));
+                 break;
+        }
+    }
+}
+
+// --- Projectiles & Effects ---
+class Projectile extends GameObject {
+    constructor(oid,x,y,vx,vy,cfg){super(x,y,cfg.color);this.oid=oid;this.vx=vx;this.vy=vy;this.cfg=cfg;this.timer=0;}
+    update() {
+        this.timer++; this.x+=this.vx; this.y+=this.vy;
+        if(this.cfg.life && this.timer > this.cfg.life) this.marked = true; 
+        if(this.cfg.gravity) this.vy += 0.5;
+        if(this.cfg.type==='chaos_missile' && Math.random()>0.8) this.vy = (Math.random()-0.5)*5;
+        if(this.cfg.type==='proj_homing'){ const t=players.find(p=>p.id!==this.oid); if(t){ this.vx+=(t.x>this.x?0.5:-0.5); this.vy+=(t.y-40>this.y?0.5:-0.5); } }
+        
+        if(this.y>GROUND_Y || this.x<-100 || this.x>canvas.width+100) this.marked=true;
+        
+        if (this.cfg.type==='ling_bind' && this.y>=GROUND_Y) {
+            this.marked=true; effects.push(new Trap(this.oid, this.x, GROUND_Y, 0, 150, 'ling_bind')); createExplosion(this.x, this.y, '#e6e6fa'); return;
+        }
+
+        const t = players.find(p=>p.id!==this.oid);
+        if(!this.marked && t && Math.abs(t.x-this.x)<20 && Math.abs(t.y-30-this.y)<30) { 
+            t.takeDamage(this.cfg.damage, players.find(p=>p.id===this.oid)); 
+            this.marked=true; 
+            if(this.cfg.type==='proj_bomb' && t) t.applyStatus('burn', 180);
+            if(this.oid==='assassin' && this.cfg.damage===8) t.applyStatus('slow_short', 120); 
+        }
+    }
+    draw(ctx) { 
+        ctx.fillStyle=this.color; 
+        if (this.cfg.type === 'sword_wave') {
+            ctx.save(); ctx.translate(this.x, this.y); ctx.rotate(Math.atan2(this.vy, this.vx)); ctx.beginPath(); ctx.moveTo(-10, -20); ctx.quadraticCurveTo(10, 0, -10, 20); ctx.strokeStyle = this.color; ctx.lineWidth=3; ctx.stroke(); ctx.restore();
+        } else { ctx.beginPath(); ctx.arc(this.x,this.y,6,0,7); ctx.fill(); }
+    }
+}
+
+class Trap extends GameObject {
+    constructor(oid,x,y,dmg,dur,type='trap', subType=''){super(x,y,type==='khaos_field'?'rgba(200,0,255,0.2)':'#9f3');this.oid=oid;this.dmg=dmg;this.life=dur;this.type=type;this.subType=subType; this.applyBleed=false;}
+    update() {
+        this.life--; if(this.life<=0) this.marked=true;
+        if(this.type==='khaos_field') return; 
+        if(this.type==='ling_star' && this.life===5) { 
+             createExplosion(this.x, this.y, '#e6e6fa', 30);
+             const t = players.find(p=>p.id!==this.oid);
+             if(t && Math.abs(t.x-this.x)<60) { t.takeDamage(this.dmg, players.find(p=>p.id===this.oid)); t.applyStatus('shatter', 240); }
+        }
+        const t = players.find(p=>p.id!==this.oid);
+        if(t && Math.abs(t.x-this.x)<25 && t.y>=GROUND_Y-5) { 
+            if (this.type==='trap' || this.type==='instant') {
+                t.takeDamage(this.dmg, players.find(p=>p.id===this.oid)); this.marked=true; 
+                if(this.type==='trap') t.stun(60); if(this.applyBleed) t.applyStatus('bleed', 300);
+            }
+            if (this.type==='ling_bind') { t.applyStatus('grounded', 20); t.vx *= 0.5; }
+        }
+    }
+    draw(ctx) { 
+        if(this.type==='khaos_field') { ctx.fillStyle=this.color; ctx.fillRect(this.x-150, this.y-200, 300, 200); ctx.strokeStyle='#fff'; ctx.strokeRect(this.x-150, this.y-200, 300, 200); }
+        else if (this.type==='ling_star') { ctx.fillStyle = `rgba(230, 230, 250, ${this.life/10})`; ctx.beginPath(); ctx.arc(this.x, this.y, 60, 0, Math.PI*2); ctx.fill(); }
+        else if (this.type==='ling_bind') { ctx.fillStyle = `rgba(100, 100, 255, 0.3)`; ctx.fillRect(this.x-30, this.y-10, 60, 10); }
+        else { ctx.strokeStyle=this.color; ctx.strokeRect(this.x-10,this.y-5,20,5); }
+    }
+}
+
+class Summon extends GameObject {
+    constructor(oid,x,y,type){super(x,y,'#fff');this.oid=oid;this.type=type;this.life=600;this.vx=0;this.vy=0; 
+        if(type==='slime'){ this.vy = -10; this.vx = (Math.random()-0.5)*5; } 
+    }
+    update() {
+        this.life--; if(this.life<=0) this.marked=true;
+        const t = players.find(p=>p.id!==this.oid);
+        const owner = players.find(p=>p.id===this.oid);
+        
+        if(this.type==='singularity') {
+            if(t) { const dist = getDist(this.x, this.y, t.x, t.y); if(dist < 200 && dist > 10) { t.x += (this.x - t.x) * 0.05; t.y += (this.y - t.y) * 0.05; } }
+            if(owner && owner.data.id === 'ember' && owner.energy < 100 && this.life%20===0) owner.energy+=1; 
+        }
+        else if(this.type==='slime'){ 
+            this.vy+=0.5; this.y+=this.vy; 
+            if(this.y>=GROUND_Y){ this.y=GROUND_Y; this.vy=-8; this.vx=(t&&t.x>this.x?2:-2); } 
+            this.x+=this.vx; 
+            if(t&&Math.abs(t.x-this.x)<30&&Math.abs(t.y-this.y)<40){t.takeDamage(5);t.stun(30);this.marked=true;} 
+        }
+        else if(this.type==='imp' || this.type==='drone'){
+            if(t) { this.x += (t.x - this.x) * 0.03; this.y += (t.y - 40 - this.y) * 0.03; }
+            if(t && Math.abs(t.x-this.x)<20 && Math.abs(t.y-40-this.y)<20) { t.takeDamage(15); this.marked=true; createExplosion(this.x,this.y,'red'); }
+        }
+        else if(this.type==='lightning' && this.life%60===0) {
+             const sx = Math.random() * canvas.width; effects.push(new Beam(this.oid, sx, GROUND_Y - 300, 1, 10, 15, true)); if(t && Math.abs(t.x-sx)<40) t.takeDamage(10);
+        }
+        else if(this.type==='chest') {
+             if(t && Math.abs(t.x-this.x)<30 && Math.abs(t.y-this.y)<30) { this.marked=true; if(Math.random()>0.5) { t.heal(20); } else { t.takeDamage(20); } createExplosion(this.x, this.y, 'gold'); }
+        }
+        else if(this.type==='skeleton') {
+             this.vy+=0.5; this.y+=this.vy; if(this.y>=GROUND_Y) { this.y=GROUND_Y; this.vy=0; this.vx=(t&&t.x>this.x?1:-1); } this.x+=this.vx; if(t&&Math.abs(t.x-this.x)<30) { t.takeDamage(2); this.marked=true; }
+        }
+    }
+    draw(ctx) { 
+        ctx.fillStyle = this.type==='singularity'?'black':(this.type==='slime'?'green':(this.type==='imp'?'red':(this.type==='chest'?'brown':'yellow')));
+        if(this.type==='skeleton') ctx.fillStyle='white';
+        ctx.beginPath(); ctx.arc(this.x,this.y,10,0,7); ctx.fill(); 
+        if(this.type==='singularity') { ctx.strokeStyle='purple'; ctx.stroke(); }
+        ctx.fillStyle='white'; ctx.font='10px Arial'; ctx.fillText(this.type, this.x-10, this.y-15);
+    }
+}
+
+class Remnant extends GameObject { constructor(o,x,y,f){super(x,y,'#bd00ff');this.oid=o;this.f=f;this.life=180;} update(){this.life--;if(this.life<=0)this.marked=true;} draw(ctx){ctx.globalAlpha=0.3;ctx.fillStyle=this.color;ctx.fillRect(this.x-5,this.y-50,10,50);ctx.globalAlpha=1;} mimic(t){ if(t==='void_beam') effects.push(new Beam(this.oid, this.x, this.y-30, this.f?1:-1, 10, 10, true)); } }
+class Beam extends GameObject { constructor(o,x,y,d,dmg,dur){super(x,y,'#bd00ff');this.oid=o;this.d=d;this.dmg=dmg;this.life=dur;this.hit=false;} update(){this.life--;if(this.life<=0)this.marked=true; if(!this.hit){const t=players.find(p=>p.id!==this.oid); if(t){const min=this.d>0?this.x:this.x-1000; const max=this.d>0?this.x+1000:this.x; if(t.x>min && t.x<max && Math.abs(t.y-30-this.y)<40){t.takeDamage(this.dmg, players.find(p=>p.id===this.oid));this.hit=true;}}}} draw(ctx){ctx.fillStyle=this.color;ctx.fillRect(this.d>0?this.x:this.x-1000,this.y-5,1000,10);} }
+class ChaosDice extends GameObject { constructor(o,v,t){super(o.x,o.y-80,'#fff');this.v=v;this.t=t;this.life=100;this.vy=-1;} update(){this.life--;this.y+=this.vy;if(this.life<=0)this.marked=true;} draw(ctx){ctx.fillStyle='#fff';ctx.fillText(this.v,this.x,this.y);ctx.font='10px Arial';ctx.fillText(this.t,this.x,this.y-15);} }
+class SpeechBubble extends GameObject { constructor(o,t){super(o.x,o.y-100,'#fff');this.o=o;this.t=t;this.life=150;} update(){this.life--;if(this.o){this.x=this.o.x;this.y=this.o.y-90;}if(this.life<=0)this.marked=true;} draw(ctx){ctx.fillStyle='#fff';ctx.fillRect(this.x-40,this.y-15,80,30);ctx.fillStyle='#000';ctx.font='12px Arial';ctx.textAlign='center';ctx.fillText(this.t,this.x,this.y+5);} }
+
+function createExplosion(x,y,c,n=5) { for(let i=0;i<n;i++) effects.push(new Particle(x,y,c,(Math.random()-0.5)*5,(Math.random()-0.5)*5,Math.random()*3,15)); }
+function getDist(x1,y1,x2,y2){ return Math.sqrt(Math.pow(x2-x1,2)+Math.pow(y2-y1,2)); }
+function shakeScreen() { shakeTimer = 15; }
+
+// --- Global Rules ---
+function startGlobalRule(rule, duration) {
+    globalRule = rule; globalRuleTimer = duration; createExplosion(canvas.width/2, canvas.height/2, 'white', 50);
+    if(rule === 'chaos') shuffleButtons();
+    let msg = ""; if(rule==='silence')msg="⛔ SILENCE!"; if(rule==='fragile')msg="💔 FRAGILE!"; if(rule==='chaos')msg="🌀 CHAOS!";
+    floatingTexts.push(new FloatingText(canvas.width/2, canvas.height/2, msg, "white", 120));
+}
+function updateGlobalRules() { if(globalRuleTimer > 0) { globalRuleTimer--; if(globalRuleTimer <= 0) { globalRule = null; resetButtons(); } } }
+function shuffleButtons() { document.querySelectorAll('.controls-layer .touch-btn').forEach(btn => { btn.style.top = Math.random() * 80 + '%'; btn.style.left = Math.random() * 80 + '%'; }); }
+function resetButtons() { document.querySelectorAll('.controls-layer .touch-btn').forEach(btn => { btn.style.top=''; btn.style.left=''; btn.style.bottom=''; }); }
+
+// --- UI / Main ---
+function setupTouchListeners() {
+    document.querySelectorAll('.touch-btn').forEach(btn => {
+        btn.addEventListener('touchstart', e => {
+            if(btn.classList.contains('p1-chat') || btn.classList.contains('p2-chat')) return;
+            e.preventDefault(); const key = btn.dataset.key; if(!key) return; const [pid, act] = key.split('-');
+            if(isPvE && pid==='p2') return;
+            inputState[pid] = inputState[pid] || {}; inputState[pid][act] = true; btn.classList.add('active');
+            if(act.startsWith('s') || act==='dodge' || act==='atk') handleAction(pid, act);
+        }, {passive:false});
+        btn.addEventListener('touchend', e => {
+            if(btn.classList.contains('p1-chat') || btn.classList.contains('p2-chat')) return;
+            e.preventDefault(); const key = btn.dataset.key; if(!key) return; const [pid, act] = key.split('-');
+            if(isPvE && pid==='p2') return;
+            if(inputState[pid]) inputState[pid][act] = false; btn.classList.remove('active');
+        }, {passive:false});
+    });
+}
+function handleAction(pid, act) {
+    if (gameState !== 'FIGHT') return;
+    const p = players.find(pl => pl.id === pid);
+    if (!p) return;
+    if (act === 'dodge') p.dodge(); else if (act === 'atk') p.basicAttack(); else if (act.startsWith('s')) p.useSkill(parseInt(act.charAt(1)));
+}
+
+function toggleMode() { isPvE = !isPvE; document.getElementById('mode-toggle').innerText = isPvE ? "模式：人機對戰 (AI)" : "模式：雙人對戰"; }
+function initCharSelect() {
+    const g = document.getElementById('char-grid'); g.innerHTML='';
+    CHARACTERS.forEach((c,i)=>{
+        const d=document.createElement('div'); d.className='char-card'; 
+        if(c.id==='samsara' || c.id==='lingxiao' || c.id==='ember' || c.id==='khaos' || c.id==='ohm' || c.id==='knox') d.innerHTML+='<span class="new-tag">NEW</span>';
+        d.innerHTML+=`<div class="char-icon" style="color:${c.color}">${c.icon}</div><div class="char-name">${c.name}</div>`;
+        d.onclick=()=>showCharInfo(i); d.id=`c-${i}`; g.appendChild(d);
+    });
+}
+function showCharInfo(i) {
+    document.querySelectorAll('.char-card').forEach(c=>c.classList.remove('selected'));
+    document.getElementById(`c-${i}`).classList.add('selected');
+    const c = CHARACTERS[i];
+    document.getElementById('info-placeholder').style.display = 'none';
+    document.getElementById('info-panel').style.display = 'block';
+    document.getElementById('info-name').innerText = c.name;
+    document.getElementById('info-name').style.color = c.color;
+    document.getElementById('info-role').innerText = "生命: " + c.hp + " | 速度: " + c.speed;
+    document.getElementById('info-desc').innerText = c.desc;
+    let html = ''; c.skills.forEach(s => html += `<div class="skill-info"><div class="skill-name">${s.name}</div><div class="skill-detail">${s.desc}</div></div>`);
+    document.getElementById('info-skills').innerHTML = html;
+    const btn = document.getElementById('confirm-btn'); btn.disabled = false; btn.onclick = () => confirmSelection(i); btn.innerText = `鎖定 ${turn}`;
+}
+function confirmSelection(i) {
+    if (turn === 'P1') {
+        p1CharIndex = i; turn = 'P2'; document.getElementById('select-title').innerText = "P2 (紅色) 請選擇"; document.getElementById('select-title').style.color = '#f44'; document.getElementById('confirm-btn').disabled = true;
+        if (isPvE) { p2CharIndex = Math.floor(Math.random() * CHARACTERS.length); startGame(); }
+    } else { p2CharIndex = i; startGame(); }
+}
+function startGame() {
+    gameState='FIGHT'; document.getElementById('char-select-screen').style.display='none';
+    document.getElementById('p1-controls').style.display='block'; if(!isPvE) document.getElementById('p2-controls').style.display='block';
+    players = [new Player('p1',100,CHARACTERS[p1CharIndex]), new Player('p2',canvas.width-100,CHARACTERS[p2CharIndex])];
+    if(isPvE) players[1].inputAI = {}; 
+    document.getElementById('p1-name').innerText=players[0].data.name; document.getElementById('p2-name').innerText=players[1].data.name;
+    ['p1','p2'].forEach((pid,i)=>{ for(let j=0;j<3;j++) { const el=document.querySelector(`.${pid}-s${j+1} .skill-label`); if(el) el.innerText=players[i].data.skills[j].name.substring(0,2); } });
+    updateHp(); gameLoop();
+}
+function updateHp() { if(players.length<2)return; document.getElementById('p1-hp').style.width=(players[0].hp/players[0].maxHp*100)+'%'; document.getElementById('p2-hp').style.width=(players[1].hp/players[1].maxHp*100)+'%'; }
+function updateCd(pid,i,max) {
+    const el = document.querySelector(`.${pid}-${i==='dodge'?'dodge':'s'+(i+1)} .cd-overlay`);
+    if(!el) return; el.style.display='flex'; let f=max;
+    const t = setInterval(()=>{ f-=5; el.innerText=Math.ceil(f/60); if(f<=0){clearInterval(t);el.style.display='none';} }, 80);
+    activeTimers.push(t);
+}
+function endGame(w) { gameState='END'; document.getElementById('game-over-msg').style.display='block'; document.getElementById('winner-text').innerText=w+" 獲勝!"; }
+function resetGame() {
+    gameState='SELECT'; p1CharIndex=-1; p2CharIndex=-1; turn='P1'; players=[]; projectiles=[]; effects=[]; floatingTexts=[]; inputState={p1:{},p2:{}};
+    globalRule=null; globalRuleTimer=0;
+    if(gameLoopId) cancelAnimationFrame(gameLoopId); gameLoopId = null; 
+    
+    document.getElementById('game-over-msg').style.display='none'; document.getElementById('p1-controls').style.display='none'; document.getElementById('p2-controls').style.display='none';
+    document.getElementById('char-select-screen').style.display='flex'; document.getElementById('select-title').innerText="P1 (藍色) 選擇"; document.getElementById('select-title').style.color='#0af';
+    document.getElementById('info-panel').style.display='none'; document.getElementById('info-placeholder').style.display='block';
+    
+    document.getElementById('p1-ling-bar').style.display='none'; document.getElementById('p2-ling-bar').style.display='none';
+    document.getElementById('p1-ember-bar').style.display='none'; document.getElementById('p2-ember-bar').style.display='none';
+
+    activeTimers.forEach(clearInterval); activeTimers=[];
+    initCharSelect();
+}
+
+function gameLoop() {
+    if(gameState==='FIGHT') {
+        ctx.save();
+        if (shakeTimer > 0) {
+            shakeTimer--;
+            const dx = (Math.random() - 0.5) * 10;
+            const dy = (Math.random() - 0.5) * 10;
+            ctx.translate(dx, dy);
+        }
+        
+        ctx.fillStyle='#111'; ctx.fillRect(0,0,canvas.width,canvas.height);
+        if (globalRule === 'chaos') { ctx.fillStyle = 'rgba(50,0,50,0.2)'; ctx.fillRect(0,0,canvas.width,canvas.height); }
+        else if (globalRule === 'silence') { ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.fillRect(0,0,canvas.width,canvas.height); }
+        ctx.fillStyle='#333'; ctx.fillRect(0,GROUND_Y,canvas.width,canvas.height-GROUND_Y);
+        updateGlobalRules();
+        [...players,...projectiles,...effects, ...floatingTexts].forEach(o=>o.update());
+        projectiles=projectiles.filter(p=>!p.marked); effects=effects.filter(e=>!e.marked); floatingTexts=floatingTexts.filter(t=>t.life>0);
+        [...effects,...players,...projectiles, ...floatingTexts].forEach(o=>o.draw(ctx));
+        
+        ctx.restore();
+    }
+    gameLoopId = requestAnimationFrame(gameLoop);
+}
+
+// AI & Status Guide
+function showStatusGuide() { showAiModal(STATUS_INFO); }
+function showAiModal(t) { document.getElementById('ai-modal').style.display='block'; document.getElementById('ai-content').innerHTML=t; }
+async function askAiForTips() {
+    if(p1CharIndex===-1 && turn==='P1') { showAiModal("請先點擊選擇一個角色。"); return; }
+    const c = CHARACTERS[turn==='P1'?p1CharIndex:p2CharIndex];
+    if(!c) { showAiModal("請先點擊選擇一個角色。"); return; }
+    showAiModal("AI 分析中...");
+    const res = await callGemini(`格鬥遊戲建議：角色${c.name}，技能${c.skills.map(s=>s.name)}。請給3個短建議(繁體中文)。`);
+    document.getElementById('ai-content').innerText = res;
+}
+async function generateBattleReport() {
+    showAiModal("AI 撰寫戰報中...");
+    const w = players[0].hp>0?players[0]:players[1]; const l = players[0].hp>0?players[1]:players[0];
+    const res = await callGemini(`賽後講評：贏家${w.data.name}，輸家${l.data.name}。請用激動語氣評論(80字內繁體中文)。`);
+    document.getElementById('ai-content').innerText = res;
+}
+async function triggerTaunt(pid) {
+    const p = players.find(pl=>pl.id===pid); if(!p) return;
+    effects.push(new SpeechBubble(p, "..."));
+    const res = await callGemini(`角色${p.data.name}的嘲諷台詞(10字內繁體中文，不要引號)。`);
+    effects = effects.filter(e=>!(e instanceof SpeechBubble && e.o===p));
+    effects.push(new SpeechBubble(p, res));
+}
+
+setupTouchListeners();
+initCharSelect();
+</script>
+</body>
+</html>
